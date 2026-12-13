@@ -1,0 +1,17 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Each student can only read and write their own data.
+    match /data/users/{uid}/{doc=**} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.j is string && request.resource.data.j.size() < 900000;
+    }
+    // "Report a problem" submissions: students write their own; you read them in the Firebase console.
+    match /reports/{uid} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.j is string && request.resource.data.j.size() < 200000;
+    }
+  }
+}
