@@ -224,7 +224,7 @@ select.field{appearance:none;background-image:linear-gradient(45deg,transparent 
 .aspan[hidden]{display:none}
 @media(max-width:640px){.aspan{right:12px;bottom:12px;height:min(560px,calc(100vh - 90px))}}
 .aspan header{display:flex;align-items:center;gap:6px;padding:14px 14px 14px 18px;border-bottom:1px solid var(--line)}
-.aspan header b{flex:1;font-size:16px}
+.aspan header b{flex:1;font-size:16px}.aibadge{font-size:11px;font-weight:600;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:1px 6px;margin-left:6px;vertical-align:2px}
 .asic{width:34px;height:34px;border-radius:10px;border:0;background:none;color:var(--muted);font-size:22px;display:grid;place-items:center;cursor:pointer}
 .asic:hover{background:var(--surface);color:var(--ink)}.asic[aria-pressed="true"]{color:var(--red);background:color-mix(in srgb,var(--red) 10%,var(--bg))}
 .aslog{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
@@ -427,6 +427,7 @@ details.more[open] summary::after{content:"−"}
 .paperrow{display:grid;grid-template-columns:minmax(0,1fr) 84px;gap:10px;margin-top:12px}
 .pinfo{font-size:13px;margin:8px 0 0;color:var(--muted);min-height:0}
 .pinfo b{color:var(--ink);font-weight:600}
+.ainote{font-size:12.5px;color:var(--muted);margin:10px 0 0;line-height:1.5}
 .go{width:100%;margin-top:20px;background:var(--red);color:#fff;border:0;border-radius:12px;font-weight:700;font-size:16px;min-height:52px;transition:filter .15s}
 .go:hover{filter:brightness(1.06)}
 .go:disabled{opacity:.7;cursor:wait}
@@ -588,6 +589,7 @@ input[type=range]{width:100%;accent-color:var(--acc);height:28px;margin:6px 0 0;
       </details>
       <button class="go" id="go">Unfold it</button>
       <p id="msg" role="status"></p>
+      <p class="ainote">Answers are written by AI and can be wrong. Check them against your mark scheme.</p>
     </div>
     <div class="card recent" id="recentBox" hidden><span class="lab">My papers</span><div id="recent"></div></div>
   </div>
@@ -904,6 +906,41 @@ footer nav a{text-decoration:none}footer nav a:hover{color:var(--ink)}
   <div class="mebody"><div class="wrap" id="meBody"></div></div>
 </section>
 
+<style>
+/* ---- layout v2: use the screen better ---- */
+.wrap{max-width:1280px;padding:0 clamp(18px,3vw,40px)}
+body{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}
+body>section.page{flex:1 0 auto;width:100%}
+body>footer{margin-top:auto}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.ptable{min-width:520px}
+.fc>div{overflow-x:auto;overflow-y:hidden;padding-bottom:2px}
+.topics li{align-items:center}
+.topics li .tlink{order:3;margin-left:0;flex:none;border:1px solid var(--line);border-radius:8px;text-decoration:none;padding:2px 10px;min-height:28px;color:var(--ink);font-weight:500}
+.topics li .tlink:hover{border-color:var(--c,var(--red))}
+.topics li span{margin-left:auto}
+#notesBody>.card:first-child>.h2row{display:none}
+/* solve: keep the explanation and Next button in view */
+@media(min-width:1000px){.solve .wrap{grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:28px}}
+#viz svg{max-height:clamp(220px,42vh,440px);margin:0 auto}
+#viz{min-height:0}
+.nav{position:sticky;bottom:0;z-index:3;background:var(--bg);margin-left:-28px;margin-right:-28px;padding:14px 28px;border-radius:0 0 var(--r) var(--r)}
+@media(max-width:700px){.nav{margin-left:-18px;margin-right:-18px;padding:12px 18px 16px}}
+/* dashboard tabs: show they scroll on small screens */
+@media(max-width:900px){.tabs{mask-image:linear-gradient(90deg,#000 85%,transparent);-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);padding-right:24px}}
+/* keep the floating buttons off the content at the end of pages */
+
+.stage{display:flex;flex-direction:column}
+.stage>.step{order:1;margin-top:22px;margin-bottom:18px}
+.stage>#viz{order:2}
+.stage>#ctl{order:3}
+.stage>.nav{order:4;box-shadow:0 -1px 0 var(--line);border-top:0}
+.stage>#ans,.stage>#similar,.stage>#rep,.stage>div:not([class]):not([id]){order:5}
+body>section.page:not(#p-home){padding-bottom:72px}
+@media(max-width:640px){body>section.page{padding-bottom:84px}}
+@media(max-width:999px){body:has(#p-solve:not([hidden])) .asfab,body:has(#p-solve:not([hidden])) .tpill{bottom:92px}}
+
+</style>
 <footer><div class="wrap"><a class="logo" href="#home"><i aria-hidden="true"></i>Unfold</a><span>AI explanations: always check with your mark scheme.</span><nav><a href="#solve">Solve</a><a href="#subjects">Subjects</a><a href="#examples">Examples</a><a href="#me">Dashboard</a><a href="#how">How it works</a></nav></div></footer>
 
 <script src="/online.js"></script>
@@ -2022,7 +2059,7 @@ async function autoErr(o){if(!PROF)return false;const sid=o.sid&&PROF.subjects.s
 const DAY=864e5,iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`,addD=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
 async function askAI(input,tier){const sample=await samp;if(!sample)throw{code:'no_ai'};let r;
   if(typeof sample.json==='function'){try{r=await sample.json(input,{modelTier:tier||'default'})}catch(e){if(e&&e.code)throw e;r=parse((await sample(input,{modelTier:tier||'default'})).text)}}else r=parse((await sample(input,{modelTier:tier||'default'})).text);return r}
-const aiErr=e=>e&&e.code==='no_ai'?'This needs the AI, which isn’t available in this view yet.':e&&e.code==='rate_limited'?'Too many requests. Wait a minute and try again.':'Something went wrong. Try again.';
+const aiErr=e=>e&&e.user&&e.message?e.message:e&&e.code==='no_ai'?'This needs the AI, which isn’t available in this view yet.':e&&e.code==='rate_limited'?'Too many requests. Wait a minute and try again.':'Something went wrong. Try again.';
 
 /* ---- activity + streak ---- */
 let ACT=null;
@@ -2312,7 +2349,7 @@ let AS={open:false,msgs:[],speak:false,rec:null,busy:false};
 function asMount(){if($('#asFab'))return;document.body.insertAdjacentHTML('beforeend',`
   <button class="tpill" id="tpill" hidden onclick="location.hash='me-today'"><i></i><b>0:00</b><span>Focus</span></button>
   <button class="asfab" id="asFab" aria-label="Open the Unfold assistant" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Ask Unfold</span></button>
-  <section class="aspan" id="asPan" hidden aria-label="Unfold assistant"><header><b>Unfold assistant</b><button id="asSpk" class="asic" aria-pressed="false" title="Read replies aloud" aria-label="Read replies aloud"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button><button id="asX" class="asic" aria-label="Close">×</button></header>
+  <section class="aspan" id="asPan" hidden aria-label="Unfold assistant"><header><b>Unfold assistant <small class="aibadge">AI</small></b><button id="asSpk" class="asic" aria-pressed="false" title="Read replies aloud" aria-label="Read replies aloud"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></button><button id="asX" class="asic" aria-label="Close">×</button></header>
   <div class="aslog" id="asLog" aria-live="polite"></div>
   <div class="aschips" id="asChips"></div>
   <form class="asin" id="asForm"><button type="button" class="asmic" id="asMic" aria-label="Speak"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><input id="asTxt" placeholder="Try “add chem paper 4 to my to-do”" autocomplete="off" maxlength="400"><button class="assend" aria-label="Send">↑</button></form></section>`);
@@ -2365,7 +2402,7 @@ Actions you can use (subject ids must come from context.subjects; dates as YYYY-
 For a subject question (how to solve something), reply briefly and add {"type":"open","page":"solve"}. Several actions are fine (e.g. a list of to-dos). If you need missing info (like the score for a paper), ask in "say" with no action.
 Student said: "${q.replace(/"/g,"'")}"
 Reply with ONLY JSON: {"say":"...","actions":[...]}`;
-  let r;try{if(typeof sample.json==='function'){try{r=await sample.json(inp,{modelTier:'default'})}catch(e){if(e&&e.code)throw e;r=parse((await sample(inp,{})).text)}}else r=parse((await sample(inp,{})).text)}catch(e){return{say:e&&e.code==='rate_limited'?'Too many requests right now. Try again in a minute.':'I couldn’t reach the AI. Try a simpler command like “add physics paper to my to-do”.',actions:[]}}
+  let r;try{if(typeof sample.json==='function'){try{r=await sample.json(inp,{modelTier:'default'})}catch(e){if(e&&e.code)throw e;r=parse((await sample(inp,{})).text)}}else r=parse((await sample(inp,{})).text)}catch(e){return{say:e&&e.user&&e.message?e.message:e&&e.code==='rate_limited'?'Too many requests right now. Try again in a minute.':'I couldn’t reach the AI. Try a simpler command like “add physics paper to my to-do”.',actions:[]}}
   return{say:String(r&&r.say||''),actions:Array.isArray(r&&r.actions)?r.actions.slice(0,8):[]}}
 const needProf=()=>PROF?null:'Set up your dashboard first: tap Sign up free at the top.';
 async function asDo(a){const nm=s=>s?sname(subOf(s)):'';try{switch(a.type){

@@ -1,25 +1,27 @@
 # Unfold: putting it online
 
-Vercel hosts the site and runs the AI on its server (so your Gemini key stays secret).
+Vercel hosts the site and runs the AI on its server (so your AI key stays secret).
 Firebase handles "Sign in with Google" and saves each student's progress.
-Everything here is free to start. About 30 minutes.
+Hosting and Firebase are free; the AI costs a little per request. About 30 minutes.
 
 ## What's in this folder
 
 | File | What it does |
 |---|---|
 | `public/index.html` | The whole Unfold site |
-| `public/online.js` | Connects the site to Gemini, Firebase sign-in, speech and downloads |
+| `public/online.js` | Connects the site to the AI, Firebase sign-in, speech and downloads |
 | `public/privacy.html` | Privacy policy page |
-| `api/ai.js` | Server function that calls Gemini with your secret key |
+| `api/ai.js` | Server function that calls the AI (Anthropic or OpenAI) with your secret key |
 | `api/config.js` | Sends your (public) Firebase settings to the browser |
 | `firestore.rules` | Security rules: each student can only see their own data |
 | `vercel.json` | Vercel settings |
 | `build.py` | Only needed if you change the Claude version and want to copy it in again |
 
-## 1. Get a Gemini API key
-1. Go to **aistudio.google.com** and sign in with Google.
-2. Click **Get API key → Create API key**. Copy it and keep it private. Never put it in a file on GitHub.
+## 1. Get an AI key (Anthropic or OpenAI)
+Gemini's terms don't allow sites aimed at under-18s, so Unfold uses Anthropic or OpenAI. The account should be in an adult's name.
+- **Anthropic:** platform.claude.com → sign up → Billing → add at least $5 credit → set a monthly spend limit → API keys → Create key.
+- **OpenAI:** platform.openai.com → sign up → Billing → add credit → set a usage limit → API keys → Create new secret key.
+Keep the key private. Never put it in a file on GitHub.
 
 ## 2. Set up Firebase
 1. Go to **console.firebase.google.com → Create a project**. Name it `unfold`. You can turn Google Analytics off.
@@ -40,7 +42,8 @@ Everything here is free to start. About 30 minutes.
 
 | Name | Value |
 |---|---|
-| `GEMINI_API_KEY` | your key from step 1 |
+| `AI_PROVIDER` | `anthropic` or `openai` |
+| `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` | your key from step 1 |
 | `FIREBASE_API_KEY` | `apiKey` from Firebase |
 | `FIREBASE_AUTH_DOMAIN` | `authDomain` (looks like `unfold-xxxx.firebaseapp.com`) |
 | `FIREBASE_PROJECT_ID` | `projectId` |
@@ -61,12 +64,12 @@ Do this again later if you add your own domain.
 
 ## If something goes wrong
 - **"The AI isn't reachable"** → Vercel → your project → **Logs**. Usually the key is missing or mistyped. After changing any environment variable, click **Redeploy**.
-- **Model not found** → add `GEMINI_MODEL` in Vercel with a current model name from the Gemini docs (for example a "Flash" model), then Redeploy.
+- **Model not found** → add `AI_MODEL` in Vercel with a current model name from your provider's docs, then Redeploy. Defaults: `claude-haiku-5-5` (Anthropic), `gpt-6-luna` (OpenAI).
+- **Daily limit** → each visitor gets 60 AI requests a day. Change it with `DAILY_LIMIT` in Vercel.
 - **Sign-in popup closes with an error** → you skipped step 5.
-- **"Too many requests"** → the free Gemini limits were hit. They reset daily.
+- **"Too many requests"** → a visitor sent more than 10 in a minute, or the provider is busy.
 
 ## Later
 - Updates: change files on GitHub and Vercel redeploys by itself.
 - Own domain: Vercel → Settings → Domains (then add it in Firebase step 5 too).
 - Premium/payments: Razorpay, when you're ready.
-- AI answers on the Gemini free tier may be used by Google to improve its products. That's stated in the privacy policy. Moving to the paid tier changes that.

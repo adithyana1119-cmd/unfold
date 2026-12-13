@@ -50,7 +50,7 @@
       r = await fetch('/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt, images, json: !!json }) });
     } catch (e) { throw err('network', 'No connection'); }
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw err(j.code === 'rate_limited' ? 'rate_limited' : 'ai_failed', j.error);
+    if (!r.ok) { if (j.code === 'daily_limit' || j.code === 'setup') throw Object.assign(err(j.code, j.code === 'setup' ? 'The AI isn’t switched on yet. Try the worked examples.' : j.error), { user: true }); throw err(j.code === 'rate_limited' ? 'rate_limited' : 'ai_failed', j.error); }
     return j.text;
   }
   const parse = t => { const a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a < 0 || b < a) throw new Error('bad json'); return JSON.parse(t.slice(a, b + 1)); };
