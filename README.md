@@ -65,7 +65,7 @@ Do this again later if you add your own domain.
 ## If something goes wrong
 - **"The AI isn't reachable"** → Vercel → your project → **Logs**. Usually the key is missing or mistyped. After changing any environment variable, click **Redeploy**.
 - **Model not found** → add `AI_MODEL` in Vercel with a current model name from your provider's docs, then Redeploy. Defaults: `claude-haiku-5-5` (Anthropic), `gpt-6-luna` (OpenAI).
-- **Daily limit** → each visitor gets 60 AI requests a day. Change it with `DAILY_LIMIT` in Vercel.
+- **Daily limit** → only signed-in students can use the AI, and each account gets 60 AI requests a day (resets at midnight India time). Change it with `DAILY_LIMIT` in Vercel.
 - **Sign-in popup closes with an error** → you skipped step 5.
 - **"Too many requests"** → a visitor sent more than 10 in a minute, or the provider is busy.
 

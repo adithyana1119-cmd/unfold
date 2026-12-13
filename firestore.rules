@@ -7,6 +7,19 @@ service cloud.firestore {
       allow create, update: if request.auth != null && request.auth.uid == uid
         && request.resource.data.j is string && request.resource.data.j.size() < 900000;
     }
+    // Daily AI allowance: only the student can add exactly 1 for today; nobody can reset or delete it.
+    function today() { return math.floor((request.time.toMillis() + 19800000) / 86400000); }
+    match /usage/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['day', 'n'])
+        && request.resource.data.day == today() && request.resource.data.n == 1;
+      allow update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['day', 'n'])
+        && request.resource.data.day == today()
+        && ((resource.data.day == today() && request.resource.data.n == resource.data.n + 1)
+            || (resource.data.day != today() && request.resource.data.n == 1));
+    }
     // "Report a problem" submissions: students write their own; you read them in the Firebase console.
     match /reports/{uid} {
       allow read, delete: if request.auth != null && request.auth.uid == uid;

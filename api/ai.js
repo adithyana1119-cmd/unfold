@@ -6,7 +6,8 @@
 //   ANTHROPIC_API_KEY  if using Anthropic
 //   OPENAI_API_KEY     if using OpenAI
 //   AI_MODEL           optional; defaults to the cheapest model (claude-haiku-5-5 / gpt-6-luna)
-//   DAILY_LIMIT        optional; AI requests per visitor per day (default 60)
+//   DAILY_LIMIT        optional; AI requests per signed-in student per day (default 60)
+//   FIREBASE_PROJECT_ID  already set; used to check sign-in and count each student's requests
 
 const PROVIDER = (process.env.AI_PROVIDER || 'anthropic').toLowerCase();
 const MODEL = process.env.AI_MODEL || (PROVIDER === 'openai' ? 'gpt-6-luna' : 'claude-haiku-5-5');
@@ -23,18 +24,52 @@ const SYSTEM = `You are the AI inside Unfold, a revision website for Cambridge A
 - Never ask for or repeat personal details such as phone numbers, addresses or passwords.
 - Be accurate. If you are not sure, say so rather than guessing.`;
 
-const hits = new Map();
-function limited(id) {
-  const now = Date.now(), day = new Date().toISOString().slice(0, 10);
-  const h = hits.get(id) || { day, n: 0, recent: [] };
-  if (h.day !== day) { h.day = day; h.n = 0; }
-  h.recent = h.recent.filter(t => now - t < 60000);
-  h.recent.push(now); h.n++;
-  hits.set(id, h);
-  if (hits.size > 20000) hits.clear();
-  if (h.recent.length > PER_MINUTE) return 'minute';
-  if (h.n > PER_DAY) return 'day';
-  return null;
+const burst = new Map();
+function tooFast(id) {
+  const now = Date.now(), L = (burst.get(id) || []).filter(t => now - t < 60000);
+  L.push(now); burst.set(id, L);
+  if (burst.size > 20000) burst.clear();
+  return L.length > PER_MINUTE;
+}
+
+// Day number that rolls over at midnight India time (UTC+5:30). firestore.rules uses the same formula.
+const today = () => Math.floor((Date.now() + 19800000) / 86400000);
+
+function uidFromToken(token) {
+  try {
+    const payload = JSON.parse(Buffer.from(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString());
+    return typeof payload.user_id === 'string' ? payload.user_id : (typeof payload.sub === 'string' ? payload.sub : null);
+  } catch { return null; }
+}
+
+// Counts one AI request for this student in Firestore, using the student's own sign-in token.
+// Firestore checks the token is real and the security rules only allow adding exactly 1 for today,
+// so nobody can reset or fake their count. Returns {ok, left} or {ok:false, code}.
+async function countRequest(token, uid) {
+  const project = process.env.FIREBASE_PROJECT_ID;
+  if (!project) return { ok: false, code: 'setup' };
+  const url = `https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents/usage/${encodeURIComponent(uid)}`;
+  const H = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const g = await fetch(url, { headers: H });
+    if (g.status === 401 || g.status === 403) return { ok: false, code: 'auth' };
+    let day = null, n = 0, updateTime = null;
+    if (g.ok) {
+      const d = await g.json();
+      day = +(d.fields && d.fields.day && d.fields.day.integerValue);
+      n = +(d.fields && d.fields.n && d.fields.n.integerValue) || 0;
+      updateTime = d.updateTime;
+    } else if (g.status !== 404) return { ok: false, code: 'count_failed' };
+    const t = today(), sameDay = day === t;
+    if (sameDay && n >= PER_DAY) return { ok: false, code: 'daily_limit' };
+    const next = sameDay ? n + 1 : 1;
+    const pre = updateTime ? `currentDocument.updateTime=${encodeURIComponent(updateTime)}` : 'currentDocument.exists=false';
+    const w = await fetch(`${url}?${pre}`, { method: 'PATCH', headers: H, body: JSON.stringify({ fields: { day: { integerValue: String(t) }, n: { integerValue: String(next) } } }) });
+    if (w.ok) return { ok: true, left: PER_DAY - next };
+    if (w.status === 401 || w.status === 403) return { ok: false, code: 'auth' };
+    // someone else updated it at the same moment: read again and retry
+  }
+  return { ok: false, code: 'count_failed' };
 }
 
 function allowedOrigin(req) {
@@ -90,10 +125,10 @@ export default async function handler(req, res) {
   const key = PROVIDER === 'openai' ? process.env.OPENAI_API_KEY : process.env.ANTHROPIC_API_KEY;
   if (!key) return fail(res, 503, 'setup', 'The AI is not set up yet.');
 
-  const ip = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || 'unknown';
-  const lim = limited(ip);
-  if (lim === 'minute') return fail(res, 429, 'rate_limited', 'Too many requests. Wait a minute.');
-  if (lim === 'day') return fail(res, 429, 'daily_limit', `You've reached today's limit of ${PER_DAY} AI requests. It resets tomorrow.`);
+  const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  const uid = token && uidFromToken(token);
+  if (!uid) return fail(res, 401, 'signin', 'Sign in to use the AI. It’s free.');
+  if (tooFast(uid)) return fail(res, 429, 'rate_limited', 'Too many requests. Wait a minute.');
 
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = null; } }
@@ -107,12 +142,20 @@ export default async function handler(req, res) {
     images.push(im);
   }
 
+  const c = await countRequest(token, uid);
+  if (!c.ok) {
+    if (c.code === 'auth') return fail(res, 401, 'signin', 'Your sign-in has expired. Sign in again to use the AI.');
+    if (c.code === 'daily_limit') return fail(res, 429, 'daily_limit', `You've used all ${PER_DAY} AI requests for today. They reset at midnight.`);
+    if (c.code === 'setup') return fail(res, 503, 'setup', 'The AI is not set up yet.');
+    return fail(res, 503, 'ai_failed', 'Couldn’t check your daily allowance. Try again.');
+  }
+
   try {
     const out = PROVIDER === 'openai' ? await callOpenAI(key, prompt, images, !!body.json) : await callAnthropic(key, prompt, images, !!body.json);
     if (out.status === 429) return fail(res, 429, 'rate_limited', 'The AI is busy. Try again in a minute.');
     if (out.error) { console.error('ai error:', out.status, out.error); return fail(res, 502, 'ai_failed', 'The AI could not answer right now.'); }
     if (!out.text) return fail(res, 502, 'ai_failed', 'The AI gave an empty answer.');
-    return res.status(200).json({ text: out.text, model: MODEL });
+    return res.status(200).json({ text: out.text, model: MODEL, left: c.left });
   } catch (e) {
     console.error('ai error:', e);
     return fail(res, 502, 'ai_failed', 'The AI could not answer right now.');

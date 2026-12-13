@@ -45,14 +45,36 @@
     const prompt = typeof input === 'string' ? input : JSON.stringify(input);
     const images = [];
     for (const f of (opts && opts.images) || []) if (f instanceof Blob) images.push(await shrink(f));
+    await boot;
+    if (!st.user) { askSignIn(); throw Object.assign(err('signin', 'Sign in to use the AI. It’s free: tap Sign in at the top.'), { user: true }); }
+    let token;
+    try { token = await st.user.getIdToken(); } catch (e) { throw Object.assign(err('signin', 'Sign in again to use the AI.'), { user: true }); }
     let r;
     try {
-      r = await fetch('/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt, images, json: !!json }) });
+      r = await fetch('/api/ai', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ prompt, images, json: !!json }) });
     } catch (e) { throw err('network', 'No connection'); }
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) { if (j.code === 'daily_limit' || j.code === 'setup') throw Object.assign(err(j.code, j.code === 'setup' ? 'The AI isn’t switched on yet. Try the worked examples.' : j.error), { user: true }); throw err(j.code === 'rate_limited' ? 'rate_limited' : 'ai_failed', j.error); }
+    if (r.ok && typeof j.left === 'number') showLeft(j.left);
+    if (!r.ok && j.code === 'daily_limit') showLeft(0);
+    if (!r.ok && j.code === 'signin') askSignIn();
+    if (!r.ok) { if (j.code === 'daily_limit' || j.code === 'setup' || j.code === 'signin') throw Object.assign(err(j.code, j.code === 'setup' ? 'The AI isn’t switched on yet. Try the worked examples.' : j.error), { user: true }); throw err(j.code === 'rate_limited' ? 'rate_limited' : 'ai_failed', j.error); }
     return j.text;
   }
+  function showLeft(n) {
+    try { localStorage.setItem('unfold.aileft', JSON.stringify({ n, d: new Date().toDateString() })); } catch (e) {}
+    paintLeft();
+  }
+  function paintLeft() {
+    const go = document.getElementById('go'); if (!go) return;
+    let el = document.getElementById('aileft');
+    if (!el) { el = document.createElement('p'); el.id = 'aileft'; el.className = 'ainote'; go.insertAdjacentElement('afterend', el); }
+    if (!st.auth) { el.hidden = true; return; }
+    if (!st.user) { el.hidden = false; el.innerHTML = '<a href="#signup">Sign in</a> to use the AI. It’s free.'; return; }
+    let v = null; try { v = JSON.parse(localStorage.getItem('unfold.aileft') || 'null'); } catch (e) {}
+    if (v && v.d === new Date().toDateString()) { el.hidden = false; el.textContent = v.n > 0 ? `${v.n} AI request${v.n === 1 ? '' : 's'} left today` : 'You’ve used today’s AI requests. They reset at midnight.'; }
+    else el.hidden = true;
+  }
+  function askSignIn() { try { toast('Sign in to use the AI'); } catch (e) {} }
   const parse = t => { const a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a < 0 || b < a) throw new Error('bad json'); return JSON.parse(t.slice(a, b + 1)); };
   const sample = async (input, opts) => ({ text: await callAI(input, opts, false) });
   sample.json = async (input, opts) => parse(await callAI(input, opts, true));
@@ -241,6 +263,6 @@
   document.addEventListener('DOMContentLoaded', () => {
     const s = document.createElement('style'); s.textContent = css; document.head.appendChild(s);
     addFooterLink();
-    boot.then(paint);
+    boot.then(() => { paint(); paintLeft(); });
   });
 })();
